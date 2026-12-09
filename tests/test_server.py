@@ -101,3 +101,22 @@ def test_cli_verify_and_report(client: TestClient, tmp_path, capsys) -> None:
     )
     assert cli.main(["verify", str(receipt), "--trust", str(other)]) == 1
     assert capsys.readouterr().out.startswith("FAIL")
+
+
+def test_cli_verify_reports_unreadable_files_and_continues(
+    client: TestClient, tmp_path, capsys
+) -> None:
+    trust = tmp_path / "trust.json"
+    trust.write_text(json.dumps(client.get("/v1/trust").json()))
+    good = tmp_path / "good.json"
+    good.write_text(json.dumps(client.post("/v1/infer", json={"prompt": "cli"}).json()))
+    not_json = tmp_path / "not-json.json"
+    not_json.write_text("{")
+    wrong_shape = tmp_path / "wrong-shape.json"
+    wrong_shape.write_text(json.dumps({"receipt": {"version": 1}}))
+    missing = tmp_path / "missing.json"
+
+    files = [str(p) for p in (not_json, wrong_shape, missing, good)]
+    assert cli.main(["verify", *files, "--trust", str(trust)]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split()[0] for line in lines] == ["FAIL", "FAIL", "FAIL", "OK"]

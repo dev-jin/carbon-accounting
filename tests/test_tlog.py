@@ -2,6 +2,8 @@ import pytest
 
 from carbonreceipt.crypto import SigningKey
 from carbonreceipt.tlog import (
+    ConsistencyProof,
+    InclusionProof,
     TransparencyLog,
     leaf_hash,
     node_hash,
@@ -85,3 +87,12 @@ def test_out_of_range_requests_raise() -> None:
         log.consistency_proof(0, 3)
     with pytest.raises(IndexError):
         log.consistency_proof(2, 9)
+
+
+def test_malformed_proof_hex_fails_instead_of_raising() -> None:
+    log = filled_log(4)
+    inclusion = log.inclusion_proof(1)
+    bad_inclusion = InclusionProof(leaf_index=1, tree_size=4, path=["zz", *inclusion.path[1:]])
+    assert not verify_inclusion(leaf_hash(b"entry-1"), bad_inclusion, log.root())
+    bad_consistency = ConsistencyProof(first_size=3, second_size=4, path=["not hex"])
+    assert not verify_consistency(log.root(3), log.root(), bad_consistency)

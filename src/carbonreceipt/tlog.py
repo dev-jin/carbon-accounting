@@ -45,6 +45,14 @@ def _inclusion_path(index: int, leaves: list[bytes]) -> list[bytes]:
     return [*_inclusion_path(index - k, leaves[k:]), _root(leaves[:k])]
 
 
+def _decode_path(path: list[str]) -> list[bytes] | None:
+    """Decode a hex audit path from the wire; ``None`` if any entry is not valid hex."""
+    try:
+        return [bytes.fromhex(h) for h in path]
+    except ValueError:
+        return None
+
+
 def _consistency_path(first: int, leaves: list[bytes], complete: bool) -> list[bytes]:
     if first == len(leaves):
         return [] if complete else [_root(leaves)]
@@ -125,11 +133,12 @@ class TransparencyLog:
 
 def verify_inclusion(leaf: bytes, proof: InclusionProof, root_hash: bytes) -> bool:
     """Recompute the root from a leaf hash and its audit path (RFC 9162 §2.1.3.2)."""
-    if proof.leaf_index >= proof.tree_size:
+    path = _decode_path(proof.path)
+    if path is None or proof.leaf_index >= proof.tree_size:
         return False
     fn, sn = proof.leaf_index, proof.tree_size - 1
     r = leaf
-    for p in (bytes.fromhex(h) for h in proof.path):
+    for p in path:
         if sn == 0:
             return False
         if fn & 1 or fn == sn:
@@ -147,7 +156,9 @@ def verify_inclusion(leaf: bytes, proof: InclusionProof, root_hash: bytes) -> bo
 def verify_consistency(first_root: bytes, second_root: bytes, proof: ConsistencyProof) -> bool:
     """Check that the second tree extends the first (RFC 9162 §2.1.4.2)."""
     first, second = proof.first_size, proof.second_size
-    path = [bytes.fromhex(h) for h in proof.path]
+    path = _decode_path(proof.path)
+    if path is None:
+        return False
     if first == second:
         return not path and first_root == second_root
     if not 0 < first < second or not path:

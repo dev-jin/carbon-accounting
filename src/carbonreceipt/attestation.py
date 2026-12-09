@@ -70,10 +70,15 @@ def verify_attestation(
     if not certificate.verify_signature(root_key):
         raise AttestationError("device certificate signature is invalid")
 
+    try:
+        device_key = VerifyKey.from_hex(certificate.public_key)
+    except ValueError as exc:
+        raise AttestationError("device certificate carries a malformed key") from exc
+
     quote = attestation.quote
     if quote.device_id != certificate.device_id:
         raise AttestationError("quote and device certificate disagree on device identity")
-    if not quote.verify_signature(VerifyKey.from_hex(certificate.public_key)):
+    if not quote.verify_signature(device_key):
         raise AttestationError("quote signature is invalid")
     try:
         return VerifyKey.from_hex(quote.signing_key)

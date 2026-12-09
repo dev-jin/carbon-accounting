@@ -119,6 +119,22 @@ def test_bad_inclusion_proof_is_rejected(
         verifier.verify(receipt, entry)
 
 
+def test_malformed_inclusion_proof_is_a_verification_failure(
+    enclave: Enclave,
+    grid: GridIntensityService,
+    log: TransparencyLog,
+    verifier: Verifier,
+    request_: InferenceRequest,
+):
+    receipt = issue(enclave, grid, request_)
+    log.append(receipt.digest())
+    log.append(b"another receipt")
+    proof = log.inclusion_proof(0).model_copy(update={"path": ["zz"]})
+    entry = LogEntry(inclusion=proof, tree_head=log.head())
+    with pytest.raises(VerificationError, match="inclusion proof"):
+        verifier.verify(receipt, entry)
+
+
 def test_intensity_signature_covers_all_fields(grid: GridIntensityService) -> None:
     datum = grid.current("eu-north-1")
     assert isinstance(datum, CarbonIntensity)

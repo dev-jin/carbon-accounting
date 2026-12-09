@@ -63,6 +63,12 @@ def cmd_verify(args: argparse.Namespace) -> int:
     for path in args.files:
         try:
             receipt, entry = _load_receipt(path)
+        except (OSError, ValueError) as exc:
+            failures += 1
+            reason = str(exc).splitlines()[0]
+            print(f"FAIL {path}: cannot read receipt ({type(exc).__name__}: {reason})")
+            continue
+        try:
             checks = verifier.verify(receipt, entry)
         except VerificationError as exc:
             failures += 1

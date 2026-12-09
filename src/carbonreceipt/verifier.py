@@ -131,6 +131,10 @@ class Verifier:
             raise VerificationError("log-inclusion", "tree head signature is invalid")
         if entry.inclusion.tree_size != head.tree_size:
             raise VerificationError("log-inclusion", "proof and tree head sizes differ")
+        try:
+            root_hash = bytes.fromhex(head.root_hash)
+        except ValueError as exc:
+            raise VerificationError("log-inclusion", "tree head root hash is malformed") from exc
         leaf = leaf_hash(receipt.digest())
-        if not verify_inclusion(leaf, entry.inclusion, bytes.fromhex(head.root_hash)):
+        if not verify_inclusion(leaf, entry.inclusion, root_hash):
             raise VerificationError("log-inclusion", "inclusion proof does not reach the root")
