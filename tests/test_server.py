@@ -6,7 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from carbonreceipt import cli
-from carbonreceipt.server import InferResponse, Settings, create_app
+from carbonreceipt.enclave import InferenceRequest
+from carbonreceipt.server import Batcher, InferenceService, InferResponse, Settings, create_app
 from carbonreceipt.tlog import ConsistencyProof, verify_consistency
 from carbonreceipt.verifier import TrustAnchors, Verifier
 
@@ -63,6 +64,22 @@ def test_concurrent_requests_share_a_batch() -> None:
     sizes = {r.receipt.energy.apportionment.batch_size for r in responses}
     assert sizes == {4}
     assert sum(r.receipt.energy.apportionment.share for r in responses) == pytest.approx(1.0)
+
+
+def test_cancelled_request_does_not_stall_the_batcher() -> None:
+    async def scenario() -> InferResponse:
+        batcher = Batcher(InferenceService(Settings(batch_window_ms=20)))
+        batcher.start()
+        try:
+            abandoned = asyncio.create_task(batcher.submit(InferenceRequest(prompt="gone")))
+            await asyncio.sleep(0)
+            abandoned.cancel()
+            return await asyncio.wait_for(batcher.submit(InferenceRequest(prompt="next")), 1)
+        finally:
+            await batcher.stop()
+
+    response = asyncio.run(scenario())
+    assert response.receipt.energy.apportionment.batch_size == 1
 
 
 def test_cli_verify_and_report(client: TestClient, tmp_path, capsys) -> None:

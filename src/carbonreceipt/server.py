@@ -103,14 +103,21 @@ class Batcher:
             await asyncio.sleep(settings.batch_window_ms / 1000)
             while not self._queue.empty() and len(items) < settings.max_batch:
                 items.append(self._queue.get_nowait())
+            # A caller that was cancelled while queued has a cancelled future. Drop it so
+            # it is neither metered nor logged, and so resolving it cannot kill this loop.
+            items = [(request, future) for request, future in items if not future.done()]
+            if not items:
+                continue
             try:
                 responses = self._service.run_batch([request for request, _ in items])
             except Exception as exc:
                 for _, future in items:
-                    future.set_exception(exc)
+                    if not future.done():
+                        future.set_exception(exc)
                 continue
             for (_, future), response in zip(items, responses, strict=True):
-                future.set_result(response)
+                if not future.done():
+                    future.set_result(response)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
